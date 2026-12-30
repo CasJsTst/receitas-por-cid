@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receitas por CID</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f5f8; --surface: #fff; --ink: #17202e; --muted: #566175; --line: #d9dfe8;
+  --accent: #1d5bbf; --accent-ink: #fff; --tint: #e6eefb; --error: #a92a1d;
+  --mono: "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11161e; --surface: #19202b; --ink: #e7ecf4; --muted: #a2aec1; --line: #303a49;
+    --accent: #86b1fa; --accent-ink: #0e1a2e; --tint: #223350; --error: #ff9c8f;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 8px 14px; }
+.btn:hover { border-color: var(--accent); }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.muted { color: var(--muted); }
+
+/* Tela inicial */
+#start { min-height: 100vh; display: grid; place-content: center; padding: 24px 16px; }
+#start > div { width: min(560px, calc(100vw - 32px)); }
+#start h1 { font-size: 32px; line-height: 1.2; margin: 0 0 8px; }
+#drop { margin: 24px 0 16px; padding: 40px 24px; background: var(--surface); border: 2px dashed var(--line); border-radius: 10px; text-align: center; }
+#drop p { margin: 12px 0 0; }
+.dragging #drop, .dragging #app { outline: 3px solid var(--accent); outline-offset: -3px; }
+.error { color: var(--error); font-weight: 600; }
+
+/* Aplicação */
+#app { height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) / 380px minmax(0, 1fr); }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
+header strong { font-size: 18px; }
+#fileInfo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+#side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+#filters { padding: 16px 20px 10px; display: grid; gap: 10px; }
+#filters label { font-size: 14px; font-weight: 600; }
+#q, #chapter { width: 100%; padding: 10px 12px; border: 1px solid var(--muted); border-radius: 6px; background: var(--surface); }
+#q { margin-top: 4px; font-size: 18px; }
+#count { font-size: 14px; }
+#list { list-style: none; margin: 0; padding: 0 12px 20px; overflow-y: auto; }
+#list button { width: 100%; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 10px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
+#list button:hover { background: var(--surface); }
+#list button[aria-current] { background: var(--tint); }
+.cid { font-family: var(--mono); font-weight: 600; color: var(--accent); }
+.name { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#detail { overflow-y: auto; min-width: 0; }
+#detail article { max-width: 860px; padding: 24px 32px 48px; }
+#detail h2 { font-size: 24px; line-height: 1.3; margin: 4px 0 8px; overflow-wrap: anywhere; }
+#detail h2:focus { outline: none; }
+#detail .cid { font-size: 18px; }
+.criteria { font-size: 14px; max-width: 80ch; margin: 0; }
+.actions { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 14px 0; background: var(--bg); }
+.block { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px; }
+.block.on { border-color: var(--accent); }
+.block-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.block-head label { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.block-head input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); flex: none; }
+.block-head .btn { padding: 5px 12px; font-size: 14px; flex: none; }
+.text { padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.6; max-width: 80ch; }
+.text b { font-weight: 700; }
+#empty { padding: 48px 32px; max-width: 52ch; }
+#back { display: none; margin-bottom: 12px; }
+
+@media (max-width: 820px) {
+  #app { grid-template-columns: minmax(0, 1fr); }
+  #side { border-right: 0; }
+  #detail { display: none; }
+  .viewing #detail { display: block; }
+  .viewing #side { display: none; }
+  #detail article { padding: 16px 16px 40px; }
+  #back { display: inline-block; }
+  #fileInfo { flex-basis: 100%; order: 3; }
+  header strong { flex: 1; }
+}
+</style>
+</head>
+<body>
+<input type="file" id="file" accept=".txt,text/plain" hidden>
+
+<main id="start">
+  <div>
+    <h1>Receitas por CID</h1>
+    <p class="muted">Anexe seu bloco de notas para pesquisar as receitas pelo CID e copiar o texto.</p>
+    <div id="drop">
+      <button class="btn primary" data-pick>Anexar bloco de notas</button>
+      <p class="muted">Ou arraste o arquivo .txt até aqui</p>
+    </div>
+    <p><button class="btn" id="sample">Testar com um exemplo fictício</button></p>
+    <p class="error" id="error" role="alert"></p>
+    <p class="muted">O arquivo fica salvo só neste navegador. Nada é enviado pela internet.</p>
+  </div>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <strong>Receitas por CID</strong>
+    <span id="fileInfo" class="muted"></span>
+    <button class="btn" data-pick>Trocar arquivo</button>
+    <button class="btn" id="remove">Remover</button>
+  </header>
+  <section id="side" aria-label="Pesquisa">
+    <div id="filters">
+      <label>CID ou doença
+        <input id="q" type="search" placeholder="Ex.: J01.9 ou sinusite" autocomplete="off" spellcheck="false">
+      </label>
+      <select id="chapter" aria-label="Grupo do CID"></select>
+      <div id="count" class="muted" role="status"></div>
+    </div>
+    <ul id="list"></ul>
+  </section>
+  <main id="detail"></main>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'receitas-cid';
+const CHAPTERS = [
+  ['A00', 'B99', 'Infecciosas e parasitárias'], ['C00', 'D48', 'Neoplasias'], ['D50', 'D89', 'Sangue e imunidade'],
+  ['E00', 'E90', 'Endócrinas e metabólicas'], ['F00', 'F99', 'Transtornos mentais'], ['G00', 'G99', 'Sistema nervoso'],
+  ['H00', 'H59', 'Olhos'], ['H60', 'H95', 'Ouvido'], ['I00', 'I99', 'Aparelho circulatório'], ['J00', 'J99', 'Aparelho respiratório'],
+  ['K00', 'K93', 'Aparelho digestivo'], ['L00', 'L99', 'Pele'], ['M00', 'M99', 'Osteomuscular'], ['N00', 'N99', 'Geniturinário'],
+  ['O00', 'O99', 'Gravidez e parto'], ['P00', 'P96', 'Período perinatal'], ['Q00', 'Q99', 'Malformações congênitas'],
+  ['R00', 'R99', 'Sintomas e sinais'], ['S00', 'T98', 'Lesões e causas externas'], ['U00', 'U99', 'Códigos especiais'],
+  ['V01', 'Y98', 'Causas externas'], ['Z00', 'Z99', 'Contato com serviços de saúde']
+];
+let entries = [], current = null;
+
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const plainCid = s => s.replace(/[^a-z0-9]/gi, '').toLowerCase();
+const showCid = s => { const c = plainCid(s).toUpperCase(); return c.length > 3 ? c.slice(0, 3) + '.' + c.slice(3) : c; };
+const trimBlank = lines => lines.join('\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+
+/* ---------- Leitura do bloco de notas ---------- */
+function decode(buffer) {
+  const b = new Uint8Array(buffer);
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b);
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); }
+  catch { return new TextDecoder('windows-1252').decode(b); }
+}
+
+function parse(text) {
+  const lines = text.split(/\r\n|\r|\n/);
+  const code = '[A-Z]\\d{2}[\\d.]*';
+  const head = sep => new RegExp(`^[^A-Za-z0-9]*(${code}(?:\\s*/\\s*${code})*)\\s*${sep}\\s*(.+)$`);
+  let re = head('[-—–]{2,}');
+  if (!lines.some(l => re.test(l))) re = head('[-—–:]'); // arquivos com um traço só
+  const intro = [], out = [];
+  let entry = null;
+  for (const line of lines) {
+    const m = line.match(re);
+    if (m) out.push(entry = { cids: m[1].split('/').map(s => s.trim()), title: m[2].trim(), lines: [] });
+    else (entry ? entry.lines : intro).push(line);
+  }
+  out.forEach(finish);
+  if (out.length && intro.some(l => l.trim())) {
+    out.unshift({ cids: [], title: 'Textos do início do arquivo', name: 'Textos do início do arquivo', criteria: '', chapter: -1,
+      search: norm('textos do inicio do arquivo exame fisico'),
+      blocks: [{ kind: 'med', label: 'Texto', text: trimBlank(intro), on: true }] });
+  }
+  return out;
+}
+
+function finish(e) {
+  // Nome = trechos curtos antes do primeiro trecho longo (critérios clínicos).
+  const parts = e.title.split(/\s+\/\s*/);
+  let n = 1;
+  while (n < parts.length && parts[n].length <= 60) n++;
+  e.name = parts.slice(0, n).join(' / ');
+  e.criteria = parts.slice(n).join(' / ');
+  e.search = norm(e.title);
+  const c = plainCid(e.cids[0]).slice(0, 3).toUpperCase();
+  e.chapter = CHAPTERS.findIndex(([a, b]) => c >= a && c <= b);
+
+  // "**" abre uma alternativa; "**(" é só observação e continua no texto.
+  const option = /^\s*(?:\*{2,}(?!\s*\()|→+|\d+\.\s*CASO\b|CASOS?\b.*:\s*$)/;
+  const guidance = /^[\s#]*ORIENTAÇÕES (?:AO PACIENTE|IMPORTANTES)/i;
+  const blocks = [];
+  let label = null, b = { kind: 'med', label: 'Receita', lines: [] };
+  const push = () => { b.text = trimBlank(b.lines); delete b.lines; if (b.text) blocks.push(b); };
+  for (const line of e.lines) {
+    if (option.test(line)) {
+      push();
+      label = line.replace(/^[\s*→]+/, '').replace(/[\s:]+$/, '');
+      b = { kind: 'med', label, lines: [] };
+    } else if (guidance.test(line) && b.kind !== 'ori') {
+      push();
+      const own = label && blocks.some(x => x.kind === 'ori');
+      b = { kind: 'ori', label: own ? 'Orientações — ' + label : 'Orientações ao paciente', lines: [line] };
+    } else b.lines.push(line);
+  }
+  push();
+  // Medicamentos primeiro, orientações depois. Só a receita principal vem marcada;
+  // opções condicionais (ex.: casos graves) ficam para o médico escolher.
+  e.blocks = ['med', 'ori'].flatMap(k => blocks.filter(x => x.kind === k)
+    .map((x, i) => ({ ...x, on: i === 0 && (k === 'ori' || x.label === 'Receita') })));
+  delete e.lines;
+}
+
+/* ---------- Busca ---------- */
+function results() {
+  const raw = norm($('q').value.trim()), chapter = $('chapter').value;
+  const cid = plainCid(raw);
+  const isCid = /^[a-z]?\d[\d.]*$/.test(raw) || /^[a-z]$/.test(raw);
+  const terms = raw.split(/\s+/);
+  const found = entries.filter(e => {
+    if (chapter !== '' && e.chapter !== +chapter) return false;
+    if (!raw) return true;
+    if (isCid) return e.cids.some(c => /^[a-z]/.test(cid) ? plainCid(c).startsWith(cid) : plainCid(c).slice(1).startsWith(cid));
+    return terms.every(t => e.search.includes(t));
+  });
+  if (!raw || isCid) return found;
+  const score = e => { const n = norm(e.name); return n.startsWith(raw) ? 0 : terms.every(t => n.includes(t)) ? 1 : 2; };
+  return found.sort((a, b) => score(a) - score(b));
+}
+
+const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+
+function renderList() {
+  const found = results();
+  $('count').textContent = found.length === 1 ? '1 resultado' : found.length ? `${found.length} resultados`
+    : 'Nenhum resultado. Confira o CID ou troque o grupo.';
+  $('list').replaceChildren(...found.map(e => {
+    const li = el('li'), b = el('button');
+    b.append(el('span', 'cid', e.cids.map(showCid).join(' ') || '—'), el('span', 'name', e.name));
+    if (e === current) b.setAttribute('aria-current', 'true');
+    b.onclick = () => open(e);
+    b.entry = e;
+    li.append(b);
+    return li;
+  }));
+  $('list').scrollTop = 0;
+}
+
+/* ---------- Receita ---------- */
+function open(e) {
+  current = e;
+  for (const b of $('list').querySelectorAll('button')) b.entry === e ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
+  const art = el('article');
+  const back = el('button', 'btn', 'Voltar à lista');
+  back.id = 'back';
+  back.onclick = () => { document.body.classList.remove('viewing'); $('q').focus(); };
+  const h = el('h2', '', e.name);
+  h.tabIndex = -1;
+  if (e.name.length > 120) h.style.fontSize = '18px';
+  art.append(back, el('div', 'cid', e.cids.map(showCid).join(' / ')), h);
+  if (e.criteria) art.append(el('p', 'criteria muted', e.criteria));
+
+  const chosen = e.blocks.map(b => b.on);
+  const bar = el('div', 'actions'), copyAll = el('button', 'btn primary', 'Copiar selecionados'), info = el('span', 'muted');
+  const refresh = () => {
+    const n = chosen.filter(Boolean).length;
+    copyAll.disabled = !n;
+    info.textContent = n ? `${n} de ${e.blocks.length} ${e.blocks.length === 1 ? 'parte marcada' : 'partes marcadas'}` : 'Marque ao menos uma parte';
+  };
+  copyAll.onclick = () => copy(e.blocks.filter((b, i) => chosen[i]).map(b => b.text).join('\n\n'), copyAll);
+  bar.append(copyAll, info);
+  art.append(bar);
+
+  e.blocks.forEach((b, i) => {
+    const box = el('section', 'block' + (b.on ? ' on' : '')), head = el('div', 'block-head'), label = el('label'), check = el('input');
+    check.type = 'checkbox';
+    check.checked = b.on;
+    check.onchange = () => { chosen[i] = check.checked; box.classList.toggle('on', check.checked); refresh(); };
+    label.append(check, el('span', '', b.label));
+    const one = el('button', 'btn', 'Copiar');
+    one.setAttribute('aria-label', 'Copiar ' + b.label);
+    one.onclick = () => copy(b.text, one);
+    head.append(label, one);
+    const text = el('div', 'text');
+    b.text.split('\n').forEach((line, k) => {
+      if (k) text.append('\n');
+      text.append(/^\s*- /.test(line) && b.kind === 'med' ? el('b', '', line) : line);
+    });
+    box.append(head, text);
+    art.append(box);
+  });
+  refresh();
+  $('detail').replaceChildren(art);
+  $('detail').scrollTop = 0;
+  document.body.classList.add('viewing');
+  h.focus({ preventScroll: true });
+}
+
+async function copy(text, button) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const t = el('textarea');
+    t.value = text;
+    t.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(t);
+    t.select();
+    ok = document.execCommand('copy');
+    t.remove();
+    button.focus();
+  }
+  button.original ??= button.textContent;
+  button.textContent = ok ? 'Copiado' : 'Não foi possível copiar';
+  clearTimeout(button.timer);
+  button.timer = setTimeout(() => { button.textContent = button.original; }, 1600);
+}
+
+/* ---------- Arquivo ---------- */
+function show(name, text, saved) {
+  entries = parse(text);
+  current = null;
+  const total = entries.filter(e => e.cids.length).length;
+  $('fileInfo').textContent = `${name} · ${total} receitas` + (saved ? '' : ' · não foi salvo, anexe de novo na próxima vez');
+  const used = CHAPTERS.map((c, i) => [i, entries.filter(e => e.chapter === i).length]).filter(x => x[1]);
+  $('chapter').replaceChildren(new Option('Todos os grupos de CID', ''),
+    ...used.map(([i, n]) => new Option(`${CHAPTERS[i][0]}–${CHAPTERS[i][1]} ${CHAPTERS[i][2]} (${n})`, i)));
+  $('q').value = '';
+  const empty = el('p', 'muted', 'Pesquise um CID ou escolha uma receita na lista.');
+  empty.id = 'empty';
+  $('detail').replaceChildren(empty);
+  document.body.classList.remove('viewing');
+  $('start').hidden = true;
+  $('app').hidden = false;
+  renderList();
+  $('q').focus();
+}
+
+async function load(file) {
+  if (!file) return;
+  $('error').textContent = '';
+  const fail = msg => { if ($('app').hidden) $('error').textContent = msg; else alert(msg); };
+  if (!/\.txt$/i.test(file.name)) return fail('Este arquivo não é .txt. No Bloco de Notas, use Salvar como e escolha .txt.');
+  let text;
+  try { text = decode(await file.arrayBuffer()); } catch { return fail('Não foi possível ler o arquivo. Tente anexar de novo.'); }
+  if (!parse(text).length) return fail('Nenhum CID encontrado. Cada receita precisa começar com o CID e um traço, como: A09 ----- DIARREIA');
+  let saved = true;
+  try { localStorage.setItem(KEY, JSON.stringify({ name: file.name, text })); }
+  catch { saved = false; try { localStorage.removeItem(KEY); } catch {} }
+  show(file.name, text, saved);
+}
+
+// Exemplo fictício: não contém medicamentos reais e não fica salvo no navegador.
+const SAMPLE = [['J01.9', 'SINUSITE'], ['A09', 'DIARREIA'], ['M54.5', 'LOMBALGIA'], ['H10.9', 'CONJUNTIVITE'], ['R05', 'TOSSE'], ['L55.9', 'QUEIMADURA SOLAR']]
+  .map(([cid, name]) => `${cid} ----- ${name} (EXEMPLO FICTÍCIO)
+
+USO ORAL
+- MEDICAMENTO FICTÍCIO A
+TEXTO DE EXEMPLO. NÃO USAR COM PACIENTES.
+
+## ORIENTAÇÕES AO PACIENTE: ## TEXTO DE EXEMPLO DAS ORIENTAÇÕES.
+
+** ALTERNATIVA:
+- MEDICAMENTO FICTÍCIO B
+TEXTO DE EXEMPLO. NÃO USAR COM PACIENTES.
+`).join('\n');
+$('sample').onclick = () => { $('error').textContent = ''; show('Exemplo fictício', SAMPLE, true); };
+
+document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => $('file').click());
+$('file').onchange = e => { load(e.target.files[0]); e.target.value = ''; };
+$('remove').onclick = () => {
+  if (!confirm('Remover o bloco de notas deste navegador? O arquivo no computador não é apagado.')) return;
+  try { localStorage.removeItem(KEY); } catch {}
+  entries = [];
+  $('detail').replaceChildren();
+  $('list').replaceChildren();
+  $('app').hidden = true;
+  $('start').hidden = false;
+};
+$('q').oninput = renderList;
+$('chapter').onchange = renderList;
+$('q').onkeydown = e => { if (e.key === 'Enter') { const f = results()[0]; if (f) open(f); } };
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragging'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dragging'); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('dragging'); load(e.dataTransfer.files[0]); });
+
+try {
+  const s = JSON.parse(localStorage.getItem(KEY));
+  if (s) show(s.name, s.text, true);
+} catch {}
+</script>
+</body>
+</html>
