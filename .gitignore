@@ -1,0 +1,6 @@
+# Receitas e anotações internas: nunca vão para o GitHub, que é público.
+*.txt
+receitas-*.js
+CHECKLIST.md
+quadro.jpg
+.claude/

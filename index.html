@@ -4,91 +4,161 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Receitas por CID</title>
+<script>
+// Modo claro ou escuro: vale a última escolha; sem escolha, acompanha o computador.
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem('receitas-tema'); } catch {}
+  document.documentElement.dataset.theme = saved || (systemDark.matches ? 'dark' : 'light');
+}
+applyTheme();
+
+// Tamanho da letra, em % do normal.
+const FONT_SIZES = [90, 100, 110, 125, 150];
+let fontSize = 100;
+try { fontSize = Number(localStorage.getItem('receitas-letra')) || 100; } catch {}
+if (!FONT_SIZES.includes(fontSize)) fontSize = 100;
+document.documentElement.style.fontSize = fontSize + '%';
+</script>
 <style>
+/* Padrão visual: cada cor e cada tamanho tem uma função só. Para mudar o visual da página, mude aqui. */
 :root {
-  color-scheme: light dark;
-  --bg: #f3f5f8; --surface: #fff; --ink: #17202e; --muted: #566175; --line: #d9dfe8;
-  --accent: #1d5bbf; --accent-ink: #fff; --tint: #e6eefb; --error: #a92a1d;
+  color-scheme: light;
+
+  /* Faixa do topo: azul da placa da UPA, igual no claro e no escuro */
+  --head: #03467a; --head-ink: #fff; --head-muted: #c6d6e6; --head-line: #6f9bc2;
+
+  --bg: #f4f5f7;         /* fundo da página */
+  --surface: #fff;       /* quadros e listas */
+  --ink: #1f2733;        /* texto principal */
+  --muted: #596273;      /* texto secundário */
+  --line: #dce0e6;       /* linhas e bordas */
+  --accent: #03467a;     /* o que é para clicar, e o CID */
+  --accent-ink: #fff;    /* texto em cima do destaque */
+  --tint: #e4edf5;       /* item escolhido ou com o mouse em cima */
+  --error: #a92a1d;      /* erros */
+
+  /* Letras: pequena, texto, título de parte, nome da doença, tela inicial */
+  --fs-small: .875rem; --fs-text: 1rem; --fs-title: 1.125rem; --fs-big: 1.5rem; --fs-start: 2rem;
+  --bold: 600;
+
+  /* Cantos: quadros e botões, listas flutuantes, pesquisa e botões redondos */
+  --r: 8px; --r-float: 16px; --r-pill: 26px;
+
   --mono: "Cascadia Mono", Consolas, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #11161e; --surface: #19202b; --ink: #e7ecf4; --muted: #a2aec1; --line: #303a49;
-    --accent: #86b1fa; --accent-ink: #0e1a2e; --tint: #223350; --error: #ff9c8f;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17191d; --surface: #212429; --ink: #e8eaee; --muted: #a8aeb9; --line: #363a42;
+  --accent: #7fb2dc; --accent-ink: #17191d; --tint: #26394a; --error: #ff9c8f;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-text)/1.5 "Segoe UI", system-ui, sans-serif; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 8px 14px; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r); padding: 8px 14px; }
 .btn:hover { border-color: var(--accent); }
-.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: var(--bold); }
 .muted { color: var(--muted); }
 
 /* Tela inicial */
 #start { min-height: 100vh; display: grid; place-content: center; padding: 24px 16px; }
 #start > div { width: min(560px, calc(100vw - 32px)); }
-#start h1 { font-size: 32px; line-height: 1.2; margin: 0 0 8px; }
-#drop { margin: 24px 0 16px; padding: 40px 24px; background: var(--surface); border: 2px dashed var(--line); border-radius: 10px; text-align: center; }
+#start h1 { font-size: var(--fs-start); line-height: 1.2; margin: 0 0 8px; }
+#drop { margin: 24px 0 16px; padding: 40px 24px; background: var(--surface); border: 2px dashed var(--line); border-radius: var(--r); text-align: center; }
 #drop p { margin: 12px 0 0; }
 .dragging #drop, .dragging #app { outline: 3px solid var(--accent); outline-offset: -3px; }
-.error { color: var(--error); font-weight: 600; }
+.error { color: var(--error); font-weight: var(--bold); }
 
 /* Aplicação */
-#app { height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) / 380px minmax(0, 1fr); }
-header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
-header strong { font-size: 18px; }
-#fileInfo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-#side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-#filters { padding: 16px 20px 10px; display: grid; gap: 10px; }
-#filters label { font-size: 14px; font-weight: 600; }
-#q, #chapter { width: 100%; padding: 10px 12px; border: 1px solid var(--muted); border-radius: 6px; background: var(--surface); }
-#q { margin-top: 4px; font-size: 18px; }
-#count { font-size: 14px; }
-#list { list-style: none; margin: 0; padding: 0 12px 20px; overflow-y: auto; }
-#list button { width: 100%; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 10px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
-#list button:hover { background: var(--surface); }
-#list button[aria-current] { background: var(--tint); }
-.cid { font-family: var(--mono); font-weight: 600; color: var(--accent); }
-.name { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#app { height: 100vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 20px; background: var(--head); color: var(--head-ink); }
+header .muted { color: var(--head-muted); }
+header strong { font-size: var(--fs-title); }
+#sector { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-weight: var(--bold); }
+#fontSize { position: relative; display: flex; border: 1px solid var(--head-line); border-radius: var(--r-pill); }
+#fontSize button { min-width: 40px; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: none; font-weight: var(--bold); }
+#fontSize button:hover:enabled { background: rgb(255 255 255 / .15); }
+#fontInfo { position: absolute; z-index: 10; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); padding: 4px 14px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font-weight: var(--bold); box-shadow: 0 6px 18px rgb(0 0 0 / .22); opacity: 0; pointer-events: none; transition: opacity .2s; }
+#fontInfo.on { opacity: 1; }
+#fontSize button:disabled { color: var(--head-line); cursor: not-allowed; }
+#theme { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--head-line); border-radius: 50%; background: none; }
+#theme:hover { border-color: var(--head-ink); }
+#theme svg { width: 20px; height: 20px; }
+[data-theme="dark"] #theme .moon, [data-theme="light"] #theme .sun { display: none; }
+#sectorSwitch { position: relative; }
+#sectorBtn { padding: 6px 12px; border: 1px solid var(--head-line); border-radius: var(--r-pill); background: none; font-weight: var(--bold); }
+#sectorBtn:hover, #sectorBtn[aria-expanded="true"] { border-color: var(--head-ink); }
+#sectorPanel { position: absolute; z-index: 10; top: 100%; right: 0; padding-top: 6px; animation: ghost .16s ease-out; }
+#sectorPanel > div { width: 12rem; padding: 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-float); box-shadow: 0 12px 32px rgb(0 0 0 / .22); }
+#sectorPanel button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 10px; border: 0; border-radius: var(--r); background: none; text-align: left; font-weight: var(--bold); }
+#sectorPanel button[aria-pressed="true"] { background: var(--tint); color: var(--accent); }
+#sectorPanel button:disabled { color: var(--muted); font-weight: 400; cursor: not-allowed; }
+header :focus-visible { outline-color: var(--head-ink); }
+#sectorPanel :focus-visible { outline-color: var(--accent); }
+#sectorPanel small { font-size: var(--fs-small); }
+#fileInfo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); }
+#search { position: relative; z-index: 5; width: min(720px, calc(100% - 32px)); margin: 18px auto 14px; }
+#field { position: relative; display: flex; align-items: center; background: var(--surface); border: 1px solid var(--muted); border-radius: var(--r-pill); }
+#field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--tint); }
+#field svg { position: absolute; left: 18px; width: 20px; height: 20px; color: var(--muted); pointer-events: none; }
+#q, #ghost { width: 100%; margin: 0; padding: 12px 6.5rem 12px 50px; border: 0; font-size: var(--fs-title); line-height: 1.4; }
+#q { position: relative; background: none; outline: none; appearance: none; }
+#q::-webkit-search-cancel-button { display: none; }
+#clear { position: absolute; right: 8px; padding: 6px 14px; border: 0; border-radius: var(--r-pill); background: var(--tint); color: var(--accent); font-size: var(--fs-small); font-weight: var(--bold); }
+#ghost { position: absolute; inset: 0; overflow: hidden; white-space: pre; color: var(--muted); opacity: .75; pointer-events: none; }
+#ghost span { visibility: hidden; }
+#panel { position: absolute; top: calc(100% + 6px); left: 0; right: 0; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-float); box-shadow: 0 12px 32px rgb(0 0 0 / .22); animation: ghost .16s ease-out; }
+@keyframes ghost { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { #panel, #sectorPanel { animation: none; } }
+#count { font-size: var(--fs-small); padding: 2px 10px 6px; }
+#list { list-style: none; margin: 0; padding: 0; max-height: min(400px, 55vh); overflow-y: auto; }
+#list li { display: flex; align-items: center; border-radius: var(--r); }
+#list li:hover, #list li:focus-within { background: var(--tint); }
+#list .pick { flex: 1; min-width: 0; display: grid; grid-template-columns: 4.7rem minmax(0, 1fr); gap: 10px; padding: 10px; border: 0; background: none; text-align: left; }
+#list .btn { flex: none; margin: 0 8px; padding: 4px 12px; font-size: var(--fs-small); }
+#list .pick:focus-visible { outline-offset: -3px; border-radius: var(--r); }
+mark { background: none; color: inherit; font-weight: var(--bold); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.cid { font-family: var(--mono); font-weight: var(--bold); color: var(--accent); }
+.name { font-size: var(--fs-small); line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #detail { overflow-y: auto; min-width: 0; }
-#detail article { max-width: 860px; padding: 24px 32px 48px; }
-#detail h2 { font-size: 24px; line-height: 1.3; margin: 4px 0 8px; overflow-wrap: anywhere; }
+#detail article { max-width: 860px; margin: 0 auto; padding: 12px 32px 48px; }
+#detail h2 { font-size: var(--fs-big); line-height: 1.3; margin: 4px 0 8px; overflow-wrap: anywhere; }
 #detail h2:focus { outline: none; }
-#detail .cid { font-size: 18px; }
-.criteria { font-size: 14px; max-width: 80ch; margin: 0; }
-.actions { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 14px 0; background: var(--bg); }
-.block { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px; }
+#detail .cid { font-size: var(--fs-title); }
+.criteria { font-size: var(--fs-small); max-width: 80ch; margin: 0; }
+.actions { position: sticky; top: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 14px; align-items: center; padding: 14px 0; background: var(--bg); }
+.block { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 14px; }
 .block.on { border-color: var(--accent); }
 .block-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); }
-.block-head label { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.block-head label { display: flex; flex: 1; gap: 10px; align-items: flex-start; font-weight: var(--bold); cursor: pointer; }
 .block-head input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); flex: none; }
-.block-head .btn { padding: 5px 12px; font-size: 14px; flex: none; }
-.text { padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.6; max-width: 80ch; }
-.text b { font-weight: 700; }
-#empty { padding: 48px 32px; max-width: 52ch; }
-#back { display: none; margin-bottom: 12px; }
+.text { padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-text); line-height: 1.6; max-width: 80ch; }
+.text b { font-weight: var(--bold); }
+.guidance { white-space: normal; }
+.guidance h3 { font-size: var(--fs-text); margin: 0 0 4px; }
+.guidance div + h3 { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.guidance p { margin: 0 0 8px; }
+.guidance p:last-child { margin: 0; }
+#empty { padding: 32px 16px; text-align: center; }
 
 @media (max-width: 820px) {
-  #app { grid-template-columns: minmax(0, 1fr); }
-  #side { border-right: 0; }
-  #detail { display: none; }
-  .viewing #detail { display: block; }
-  .viewing #side { display: none; }
-  #detail article { padding: 16px 16px 40px; }
-  #back { display: inline-block; }
+  #detail article { padding: 8px 16px 40px; }
   #fileInfo { flex-basis: 100%; order: 3; }
-  header strong { flex: 1; }
+  #fontSize { margin-left: auto; }
+  #sector { order: 1; width: 100%; justify-content: space-between; }
+  #list .pick { grid-template-columns: 4rem minmax(0, 1fr); }
 }
 </style>
 </head>
 <body>
 <input type="file" id="file" accept=".txt,text/plain" hidden>
 
-<main id="start">
+<!-- Tela inicial oculta por enquanto. -->
+<main id="start" hidden>
   <div>
     <h1>Receitas por CID</h1>
     <p class="muted">Anexe seu bloco de notas para pesquisar as receitas pelo CID e copiar o texto.</p>
@@ -102,40 +172,58 @@ header strong { font-size: 18px; }
   </div>
 </main>
 
-<div id="app" hidden>
+<div id="app">
   <header>
-    <strong>Receitas por CID</strong>
+    <strong>PS / UPA</strong>
     <span id="fileInfo" class="muted"></span>
-    <button class="btn" data-pick>Trocar arquivo</button>
-    <button class="btn" id="remove">Remover</button>
-  </header>
-  <section id="side" aria-label="Pesquisa">
-    <div id="filters">
-      <label>CID ou doença
-        <input id="q" type="search" placeholder="Ex.: J01.9 ou sinusite" autocomplete="off" spellcheck="false">
-      </label>
-      <select id="chapter" aria-label="Grupo do CID"></select>
-      <div id="count" class="muted" role="status"></div>
+    <div id="sector">
+      <span>Pronto Socorro Adulto – Urgência</span>
+      <!-- Futura implementação: ligar o PSI quando houver o bloco de notas dele. -->
+      <div id="sectorSwitch">
+        <button id="sectorBtn" aria-expanded="false" aria-controls="sectorPanel" aria-label="Setor das receitas: PSA">PSA <span aria-hidden="true">▾</span></button>
+        <div id="sectorPanel" hidden>
+          <div>
+            <button aria-pressed="true">PSA</button>
+            <button aria-pressed="false" disabled>PSI <small>em breve</small></button>
+          </div>
+        </div>
+      </div>
     </div>
-    <ul id="list"></ul>
+    <div id="fontSize" role="group" aria-label="Tamanho da letra">
+      <button id="fontDown" title="Diminuir a letra" aria-label="Diminuir a letra">A−</button>
+      <button id="fontUp" title="Aumentar a letra" aria-label="Aumentar a letra">A+</button>
+      <span id="fontInfo" role="status"></span>
+    </div>
+    <button id="theme">
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </header>
+  <section id="search" role="search">
+    <div id="field">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+      <div id="ghost" aria-hidden="true"></div>
+      <input id="q" type="search" aria-label="CID ou doença" placeholder="CID ou doença" autocomplete="off" spellcheck="false">
+      <button id="clear" hidden>Limpar</button>
+    </div>
+    <div id="panel" hidden>
+      <div id="count" class="muted" role="status"></div>
+      <ul id="list"></ul>
+    </div>
   </section>
   <main id="detail"></main>
 </div>
 
+<script src="receitas-psa.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
 const KEY = 'receitas-cid';
-const CHAPTERS = [
-  ['A00', 'B99', 'Infecciosas e parasitárias'], ['C00', 'D48', 'Neoplasias'], ['D50', 'D89', 'Sangue e imunidade'],
-  ['E00', 'E90', 'Endócrinas e metabólicas'], ['F00', 'F99', 'Transtornos mentais'], ['G00', 'G99', 'Sistema nervoso'],
-  ['H00', 'H59', 'Olhos'], ['H60', 'H95', 'Ouvido'], ['I00', 'I99', 'Aparelho circulatório'], ['J00', 'J99', 'Aparelho respiratório'],
-  ['K00', 'K93', 'Aparelho digestivo'], ['L00', 'L99', 'Pele'], ['M00', 'M99', 'Osteomuscular'], ['N00', 'N99', 'Geniturinário'],
-  ['O00', 'O99', 'Gravidez e parto'], ['P00', 'P96', 'Período perinatal'], ['Q00', 'Q99', 'Malformações congênitas'],
-  ['R00', 'R99', 'Sintomas e sinais'], ['S00', 'T98', 'Lesões e causas externas'], ['U00', 'U99', 'Códigos especiais'],
-  ['V01', 'Y98', 'Causas externas'], ['Z00', 'Z99', 'Contato com serviços de saúde']
-];
-let entries = [], current = null;
+// Frase fixa: não aparece na tela, mas entra no começo de toda receita copiada.
+const FIXED = 'LEVAR ESTA RECEITA À UBS/POSTO DE SAÚDE MAIS PRÓXIMO PARA DAR SEGUIMENTO AO TRATAMENTO E RETIRAR AS MEDICAÇÕES PRESCRITAS, SE DISPONÍVEIS NA UNIDADE.';
+const OWN_FIXED = /^\s*LEVAR ESTA RECEITA À (?:UBS|UNIDADE BÁSICA)/i; // versões já escritas no arquivo, retiradas para não repetir
+const COPY_IN_RESULTS = false; // futura implementação: botão "Copiar" em cada resultado da pesquisa
+let entries = [];
 
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const plainCid = s => s.replace(/[^a-z0-9]/gi, '').toLowerCase();
@@ -166,7 +254,7 @@ function parse(text) {
   }
   out.forEach(finish);
   if (out.length && intro.some(l => l.trim())) {
-    out.unshift({ cids: [], title: 'Textos do início do arquivo', name: 'Textos do início do arquivo', criteria: '', chapter: -1,
+    out.unshift({ cids: [], title: 'Textos do início do arquivo', name: 'Textos do início do arquivo', criteria: '',
       search: norm('textos do inicio do arquivo exame fisico'),
       blocks: [{ kind: 'med', label: 'Texto', text: trimBlank(intro), on: true }] });
   }
@@ -181,16 +269,15 @@ function finish(e) {
   e.name = parts.slice(0, n).join(' / ');
   e.criteria = parts.slice(n).join(' / ');
   e.search = norm(e.title);
-  const c = plainCid(e.cids[0]).slice(0, 3).toUpperCase();
-  e.chapter = CHAPTERS.findIndex(([a, b]) => c >= a && c <= b);
 
   // "**" abre uma alternativa; "**(" é só observação e continua no texto.
   const option = /^\s*(?:\*{2,}(?!\s*\()|→+|\d+\.\s*CASO\b|CASOS?\b.*:\s*$)/;
-  const guidance = /^[\s#]*ORIENTAÇÕES (?:AO PACIENTE|IMPORTANTES)/i;
+  const guidance = /^[\s#]*(?:ORIENTAÇÕES (?:AO PACIENTE|IMPORTANTES)|SINA(?:L|IS) DE (?:ALARME|ALERTA))/i;
   const blocks = [];
   let label = null, b = { kind: 'med', label: 'Receita', lines: [] };
   const push = () => { b.text = trimBlank(b.lines); delete b.lines; if (b.text) blocks.push(b); };
   for (const line of e.lines) {
+    if (OWN_FIXED.test(line)) continue;
     if (option.test(line)) {
       push();
       label = line.replace(/^[\s*→]+/, '').replace(/[\s:]+$/, '');
@@ -198,25 +285,38 @@ function finish(e) {
     } else if (guidance.test(line) && b.kind !== 'ori') {
       push();
       const own = label && blocks.some(x => x.kind === 'ori');
-      b = { kind: 'ori', label: own ? 'Orientações — ' + label : 'Orientações ao paciente', lines: [line] };
+      b = { kind: 'ori', label: 'Orientação e sinais de alarme', of: own ? label : null, lines: [line] };
     } else b.lines.push(line);
   }
   push();
+  // Há um só quadro de orientação por receita. Se a alternativa tem orientação própria e diferente,
+  // o texto fica guardado nela e entra nesse quadro quando ela é marcada.
+  const main = blocks.find(x => x.kind === 'ori'), same = s => s.replace(/[\s#]+/g, '');
+  for (const x of blocks.filter(x => x.of)) {
+    const med = blocks.findLast(m => m.kind === 'med' && m.label === x.of && blocks.indexOf(m) < blocks.indexOf(x));
+    if (!med) continue;
+    if (same(x.text) !== same(main.text)) med.ori = x.text;
+    blocks.splice(blocks.indexOf(x), 1);
+  }
   // Medicamentos primeiro, orientações depois. Só a receita principal vem marcada;
   // opções condicionais (ex.: casos graves) ficam para o médico escolher.
   e.blocks = ['med', 'ori'].flatMap(k => blocks.filter(x => x.kind === k)
     .map((x, i) => ({ ...x, on: i === 0 && (k === 'ori' || x.label === 'Receita') })));
+  // As orientações ficam logo abaixo da receita principal, antes das alternativas.
+  const ori = e.blocks.findIndex(x => x.kind === 'ori');
+  if (e.blocks[0]?.on && ori > 1) e.blocks.splice(1, 0, ...e.blocks.splice(ori, 1));
   delete e.lines;
 }
 
+const copyText = (e, blocks) => (e.cids.length ? FIXED + '\n' : '') + blocks.map(b => b.text).join('\n\n');
+
 /* ---------- Busca ---------- */
 function results() {
-  const raw = norm($('q').value.trim()), chapter = $('chapter').value;
+  const raw = norm($('q').value.trim());
   const cid = plainCid(raw);
   const isCid = /^[a-z]?\d[\d.]*$/.test(raw) || /^[a-z]$/.test(raw);
   const terms = raw.split(/\s+/);
   const found = entries.filter(e => {
-    if (chapter !== '' && e.chapter !== +chapter) return false;
     if (!raw) return true;
     if (isCid) return e.cids.some(c => /^[a-z]/.test(cid) ? plainCid(c).startsWith(cid) : plainCid(c).slice(1).startsWith(cid));
     return terms.every(t => e.search.includes(t));
@@ -228,61 +328,102 @@ function results() {
 
 const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
 
+// Destaca no texto os trechos pesquisados, ignorando acentos.
+function highlight(node, text, terms) {
+  const chars = [...text], plain = chars.map(norm), on = chars.map(() => false);
+  const joined = plain.join(''), at = plain.flatMap((p, i) => [...p].map(() => i));
+  for (const t of terms) for (let i = t ? joined.indexOf(t) : -1; i >= 0; i = joined.indexOf(t, i + t.length))
+    for (let k = i; k < i + t.length; k++) on[at[k]] = true;
+  for (let i = 0, j; i < chars.length; i = j) {
+    for (j = i; j < chars.length && on[j] === on[i]; j++);
+    const part = chars.slice(i, j).join('');
+    node.append(on[i] ? el('mark', '', part) : part);
+  }
+  return node;
+}
+
+// Restante do primeiro resultado, mostrado em cinza depois do que foi digitado.
+let rest = '';
+function renderGhost(found) {
+  const typed = $('q').value, raw = norm(typed);
+  rest = '';
+  if (typed.trim() && raw.length === typed.length) {
+    const options = found.slice(0, 1).flatMap(e => [...e.cids.map(showCid), e.name.normalize('NFC')]);
+    const hit = options.find(o => o.length > typed.length && norm(o).startsWith(raw));
+    if (hit) rest = hit.slice(typed.length);
+    if (typed === typed.toLowerCase()) rest = rest.toLowerCase();
+  }
+  $('ghost').replaceChildren(el('span', '', typed), rest);
+}
+
+const closePanel = () => { $('panel').hidden = true; rest = ''; $('ghost').replaceChildren(); };
+
+// Os resultados flutuam sobre a página e só aparecem durante a pesquisa.
 function renderList() {
-  const found = results();
+  const raw = norm($('q').value.trim());
+  if (!raw) return closePanel();
+  const found = results(), terms = raw.split(/\s+/);
   $('count').textContent = found.length === 1 ? '1 resultado' : found.length ? `${found.length} resultados`
-    : 'Nenhum resultado. Confira o CID ou troque o grupo.';
+    : 'Nenhum resultado. Confira o CID ou o nome da doença.';
   $('list').replaceChildren(...found.map(e => {
-    const li = el('li'), b = el('button');
-    b.append(el('span', 'cid', e.cids.map(showCid).join(' ') || '—'), el('span', 'name', e.name));
-    if (e === current) b.setAttribute('aria-current', 'true');
+    const li = el('li'), b = el('button', 'pick');
+    b.append(el('span', 'cid', e.cids.map(showCid).join(' ') || '—'), highlight(el('span', 'name'), e.name, terms));
     b.onclick = () => open(e);
-    b.entry = e;
     li.append(b);
+    // Copia as mesmas partes que vêm marcadas ao abrir. Sem receita principal, é preciso abrir e escolher.
+    if (COPY_IN_RESULTS && e.blocks.some(x => x.on && x.kind === 'med')) {
+      const c = el('button', 'btn', 'Copiar');
+      c.setAttribute('aria-label', 'Copiar ' + e.name);
+      c.onclick = () => copy(copyText(e, e.blocks.filter(x => x.on)), c);
+      li.append(c);
+    }
     return li;
   }));
+  $('panel').hidden = false;
   $('list').scrollTop = 0;
+  renderGhost(found);
 }
 
 /* ---------- Receita ---------- */
 function open(e) {
-  current = e;
-  for (const b of $('list').querySelectorAll('button')) b.entry === e ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
+  closePanel();
   const art = el('article');
-  const back = el('button', 'btn', 'Voltar à lista');
-  back.id = 'back';
-  back.onclick = () => { document.body.classList.remove('viewing'); $('q').focus(); };
   const h = el('h2', '', e.name);
   h.tabIndex = -1;
-  if (e.name.length > 120) h.style.fontSize = '18px';
-  art.append(back, el('div', 'cid', e.cids.map(showCid).join(' / ')), h);
+  if (e.name.length > 120) h.style.fontSize = 'var(--fs-title)';
+  art.append(el('div', 'cid', e.cids.map(showCid).join(' / ')), h);
   if (e.criteria) art.append(el('p', 'criteria muted', e.criteria));
 
   const chosen = e.blocks.map(b => b.on);
+  // Orientação que vale para os medicamentos marcados.
+  const ori = e.blocks.find(b => b.kind === 'ori');
+  const oriText = () => {
+    const texts = e.blocks.filter((b, i) => b.kind === 'med' && chosen[i]).map(b => b.ori ?? ori.text);
+    return [...new Set(texts.length ? texts : [ori.text])].join('\n\n');
+  };
+  let oriBox = null;
   const bar = el('div', 'actions'), copyAll = el('button', 'btn primary', 'Copiar selecionados'), info = el('span', 'muted');
   const refresh = () => {
     const n = chosen.filter(Boolean).length;
     copyAll.disabled = !n;
     info.textContent = n ? `${n} de ${e.blocks.length} ${e.blocks.length === 1 ? 'parte marcada' : 'partes marcadas'}` : 'Marque ao menos uma parte';
   };
-  copyAll.onclick = () => copy(e.blocks.filter((b, i) => chosen[i]).map(b => b.text).join('\n\n'), copyAll);
-  bar.append(copyAll, info);
+  copyAll.onclick = () => copy(copyText(e, e.blocks.filter((b, i) => chosen[i]).map(b => b === ori ? { ...b, text: oriText() } : b)), copyAll);
+  bar.append(info, copyAll);
   art.append(bar);
 
   e.blocks.forEach((b, i) => {
     const box = el('section', 'block' + (b.on ? ' on' : '')), head = el('div', 'block-head'), label = el('label'), check = el('input');
     check.type = 'checkbox';
     check.checked = b.on;
-    check.onchange = () => { chosen[i] = check.checked; box.classList.toggle('on', check.checked); refresh(); };
+    check.onchange = () => { chosen[i] = check.checked; box.classList.toggle('on', check.checked); refresh(); if (b.kind === 'med' && ori) { const next = guidanceText(oriText()); oriBox.replaceWith(next); oriBox = next; } };
     label.append(check, el('span', '', b.label));
-    const one = el('button', 'btn', 'Copiar');
-    one.setAttribute('aria-label', 'Copiar ' + b.label);
-    one.onclick = () => copy(b.text, one);
-    head.append(label, one);
-    const text = el('div', 'text');
-    b.text.split('\n').forEach((line, k) => {
+    head.append(label);
+    const text = b.kind === 'ori' ? guidanceText(b === ori ? oriText() : b.text) : el('div', 'text');
+    if (b === ori) oriBox = text;
+    if (b.kind === 'med') b.text.split('\n').forEach((line, k) => {
       if (k) text.append('\n');
-      text.append(/^\s*- /.test(line) && b.kind === 'med' ? el('b', '', line) : line);
+      text.append(/^\s*- /.test(line) ? el('b', '', line) : line);
     });
     box.append(head, text);
     art.append(box);
@@ -290,8 +431,28 @@ function open(e) {
   refresh();
   $('detail').replaceChildren(art);
   $('detail').scrollTop = 0;
-  document.body.classList.add('viewing');
+  updateClear();
   h.focus({ preventScroll: true });
+}
+
+// Mostra as orientações separadas dos sinais de alarme e sem os "##". Só muda a tela: a cópia usa o texto original.
+function guidanceText(source) {
+  const box = el('div', 'text guidance');
+  let part = null, kind = '';
+  const start = (k, title) => { if (k === kind) return; kind = k; part = el('div'); box.append(el('h3', '', title), part); };
+  for (const raw of source.split('\n')) {
+    let line = raw.replace(/\s*#+\s*/g, ' ').trim();
+    if (!line) continue;
+    const alarm = line.match(/^(?:RETORNAR IMEDIATAMENTE|SINA(?:L|IS) DE (?:ALARME|ALERTA))[^:]{0,60}:/i);
+    if (alarm) start('alarm', 'Sinais de alarme');
+    else if (/^ORIENTAÇÕES/i.test(line) || !kind) start('care', 'Orientação');
+    line = line.replace(/^ORIENTAÇÕES AO PACIENTE\s*:\s*/i, '');
+    const p = el('p');
+    if (alarm) p.append(el('b', '', alarm[0]), line.slice(alarm[0].length));
+    else p.textContent = line;
+    if (line) part.append(p);
+  }
+  return box;
 }
 
 async function copy(text, button) {
@@ -314,22 +475,32 @@ async function copy(text, button) {
 }
 
 /* ---------- Arquivo ---------- */
-function show(name, text, saved) {
-  entries = parse(text);
-  current = null;
-  const total = entries.filter(e => e.cids.length).length;
-  $('fileInfo').textContent = `${name} · ${total} receitas` + (saved ? '' : ' · não foi salvo, anexe de novo na próxima vez');
-  const used = CHAPTERS.map((c, i) => [i, entries.filter(e => e.chapter === i).length]).filter(x => x[1]);
-  $('chapter').replaceChildren(new Option('Todos os grupos de CID', ''),
-    ...used.map(([i, n]) => new Option(`${CHAPTERS[i][0]}–${CHAPTERS[i][1]} ${CHAPTERS[i][2]} (${n})`, i)));
-  $('q').value = '';
-  const empty = el('p', 'muted', 'Pesquise um CID ou escolha uma receita na lista.');
+function showEmpty() {
+  const empty = el('p', 'muted', entries.length ? 'Digite um CID ou uma doença para pesquisar.' : 'Arraste o bloco de notas .txt até esta página para carregar as receitas.');
   empty.id = 'empty';
   $('detail').replaceChildren(empty);
-  document.body.classList.remove('viewing');
+}
+
+// "Limpar" apaga a pesquisa e fecha a receita aberta. Só aparece quando há o que limpar.
+const updateClear = () => { $('clear').hidden = !$('q').value && !$('detail').querySelector('article'); };
+function clearAll() {
+  $('q').value = '';
+  closePanel();
+  showEmpty();
+  updateClear();
+  $('q').focus();
+}
+
+function show(name, text, saved) {
+  entries = parse(text);
+  const total = entries.filter(e => e.cids.length).length;
+  $('fileInfo').textContent = !name ? '' : `${name} · ${total} receitas` + (saved ? '' : ' · não foi salvo, anexe de novo na próxima vez');
+  $('q').value = '';
+  showEmpty();
   $('start').hidden = true;
   $('app').hidden = false;
   renderList();
+  updateClear();
   $('q').focus();
 }
 
@@ -342,7 +513,7 @@ async function load(file) {
   try { text = decode(await file.arrayBuffer()); } catch { return fail('Não foi possível ler o arquivo. Tente anexar de novo.'); }
   if (!parse(text).length) return fail('Nenhum CID encontrado. Cada receita precisa começar com o CID e um traço, como: A09 ----- DIARREIA');
   let saved = true;
-  try { localStorage.setItem(KEY, JSON.stringify({ name: file.name, text })); }
+  try { localStorage.setItem(KEY, JSON.stringify({ name: file.name, text, at: Date.now() })); }
   catch { saved = false; try { localStorage.removeItem(KEY); } catch {} }
   show(file.name, text, saved);
 }
@@ -365,26 +536,89 @@ $('sample').onclick = () => { $('error').textContent = ''; show('Exemplo fictíc
 
 document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => $('file').click());
 $('file').onchange = e => { load(e.target.files[0]); e.target.value = ''; };
-$('remove').onclick = () => {
-  if (!confirm('Remover o bloco de notas deste navegador? O arquivo no computador não é apagado.')) return;
-  try { localStorage.removeItem(KEY); } catch {}
-  entries = [];
-  $('detail').replaceChildren();
-  $('list').replaceChildren();
-  $('app').hidden = true;
-  $('start').hidden = false;
+// O botão mostra o modo para o qual a página vai mudar.
+const labelTheme = () => {
+  const label = document.documentElement.dataset.theme === 'dark' ? 'Mudar para o modo claro' : 'Mudar para o modo escuro';
+  $('theme').title = label;
+  $('theme').setAttribute('aria-label', label);
 };
-$('q').oninput = renderList;
-$('chapter').onchange = renderList;
-$('q').onkeydown = e => { if (e.key === 'Enter') { const f = results()[0]; if (f) open(f); } };
+$('theme').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('receitas-tema', next); } catch {}
+  labelTheme();
+};
+systemDark.onchange = () => { applyTheme(); labelTheme(); };
+labelTheme();
+
+let fontTimer;
+function stepFont(by) {
+  const i = FONT_SIZES.indexOf(fontSize) + by;
+  fontSize = FONT_SIZES[Math.max(0, Math.min(FONT_SIZES.length - 1, i))];
+  document.documentElement.style.fontSize = fontSize + '%';
+  $('fontDown').disabled = fontSize === FONT_SIZES[0];
+  $('fontUp').disabled = fontSize === FONT_SIZES[FONT_SIZES.length - 1];
+  if (!by) return;
+  try { localStorage.setItem('receitas-letra', fontSize); } catch {}
+  // Mostra a porcentagem por um instante.
+  $('fontInfo').textContent = fontSize.toLocaleString('pt-BR') + '%';
+  $('fontInfo').classList.add('on');
+  clearTimeout(fontTimer);
+  fontTimer = setTimeout(() => $('fontInfo').classList.remove('on'), 1500);
+}
+$('fontDown').onclick = () => stepFont(-1);
+$('fontUp').onclick = () => stepFont(1);
+stepFont(0);
+
+// Setor: as opções aparecem ao passar o mouse, tocar ou usar o teclado.
+const sectorPanel = on => { $('sectorPanel').hidden = !on; $('sectorBtn').setAttribute('aria-expanded', on); };
+$('sectorSwitch').onmouseenter = () => sectorPanel(true);
+$('sectorSwitch').onmouseleave = () => sectorPanel(false);
+$('sectorBtn').onclick = () => sectorPanel(true);
+$('sectorPanel').onclick = e => { if (e.target.closest('button:enabled')) sectorPanel(false); };
+$('sectorSwitch').onkeydown = e => { if (e.key === 'Escape') { sectorPanel(false); $('sectorBtn').focus(); } };
+$('sectorSwitch').addEventListener('focusout', e => { if (e.relatedTarget && !$('sectorSwitch').contains(e.relatedTarget)) sectorPanel(false); });
+addEventListener('pointerdown', e => { if (!$('sectorSwitch').contains(e.target)) sectorPanel(false); });
+$('q').oninput = () => { renderList(); updateClear(); };
+$('clear').onclick = clearAll;
+$('q').onfocus = () => renderList();
+$('q').onkeydown = e => {
+  const q = $('q');
+  if (e.key === 'Enter') { const f = q.value.trim() && results()[0]; if (f) open(f); }
+  else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if ($('panel').hidden) renderList();
+    if (!$('panel').hidden) $('list').querySelector('.pick')?.focus();
+  } else if (rest && !e.shiftKey && (e.key === 'Tab' || e.key === 'ArrowRight' && q.selectionStart === q.value.length)) {
+    e.preventDefault();
+    q.value += rest;
+    renderList();
+  }
+};
+$('list').onkeydown = e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const li = e.target.closest('li'), next = e.key === 'ArrowDown' ? li.nextElementSibling : li.previousElementSibling;
+  if (next) next.querySelector('.pick').focus();
+  else if (e.key === 'ArrowUp') $('q').focus();
+};
+$('search').addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('panel').hidden) return;
+  e.preventDefault();
+  $('q').focus();
+  closePanel();
+});
+addEventListener('pointerdown', e => { if (!$('search').contains(e.target)) closePanel(); });
+$('search').addEventListener('focusout', e => { if (e.relatedTarget && !$('search').contains(e.relatedTarget)) closePanel(); });
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragging'); });
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dragging'); });
 addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('dragging'); load(e.dataTransfer.files[0]); });
 
-try {
-  const s = JSON.parse(localStorage.getItem(KEY));
-  if (s) show(s.name, s.text, true);
-} catch {}
+// Abre com o que for mais recente: as receitas de receitas-psa.js ou o arquivo arrastado para a página.
+let stored = null;
+try { stored = JSON.parse(localStorage.getItem(KEY)); } catch {}
+const initial = [window.RECEITAS, stored].filter(Boolean).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+show(initial?.name || '', initial?.text || '', true);
 </script>
 </body>
 </html>
